@@ -4169,6 +4169,21 @@ table.bk-t{border-collapse:collapse;width:100%;font-size:13px}
 .bk-diff.ok{background:var(--teal-l);color:#12724F}.bk-diff.no{background:var(--red-l);color:var(--red)}.bk-diff.wait{background:var(--gold-l);color:#8a5a00}
 .bk-two{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px;padding:10px}
 .bk-note{color:var(--muted);font-size:12px;padding:8px 12px}
+.bk-close{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.bk-kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.bk-kpi .l{font-size:11.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.bk-kpi .v{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:2px}
+.bk-leg{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;overflow:hidden}
+.bk-leg>button{all:unset;display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:10px 12px;cursor:pointer;font-size:13.5px;font-weight:700}
+.bk-leg>button:hover{background:#fbfcfd}
+.bk-leg .dot{width:12px;height:12px;border-radius:50%;flex:none}
+.bk-leg .dot.green{background:#1aa36a}.bk-leg .dot.amber{background:#e0a100}.bk-leg .dot.red{background:#d33}.bk-leg .dot.info{background:#9aa5b1}
+.bk-leg .ttl{flex:1;min-width:0}.bk-leg .ttl small{display:block;font-weight:500;color:var(--muted);font-size:12px;margin-top:1px;white-space:normal}
+.bk-leg .figs{display:flex;gap:14px;font-variant-numeric:tabular-nums;font-weight:600;font-size:12.5px;color:var(--ink-2);flex-wrap:wrap;justify-content:flex-end}
+.bk-leg .figs b{display:block;font-size:10.5px;color:var(--muted);font-weight:700;text-transform:uppercase}
+.bk-leg .body{border-top:1px solid var(--line);max-height:360px;overflow:auto}
+.bk-leg .body:empty{display:none}
+@media(max-width:760px){.bk-close{grid-template-columns:repeat(2,minmax(0,1fr))}.bk-leg .figs{display:none}}
 .bk-seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .bk-seg button{border:0;background:#fff;padding:0 12px;height:30px;font-weight:700;cursor:pointer;color:var(--muted);font-size:13px}
 .bk-seg button.on{background:var(--bkblue-l);color:var(--bkblue)}
@@ -4353,7 +4368,7 @@ function partyOpts(){const c={};(BK.boot.parties||[]).forEach((p,i)=>c[p]=1000-i
 const areaOpts=()=>(BK.boot.areas||[]).map(a=>({v:a,label:a}));
 
 /* --- tabs --- */
-const TABS=[['journal','Journal'],['cash','Cash position'],['recon','Bank reconciliation'],['reports','Reports'],['accounts','Accounts']];
+const TABS=[['journal','Journal'],['cash','Cash position'],['recon','Bank reconciliation'],['reports','Reports'],['close','Monthly close'],['accounts','Accounts']];
 function tabsBar(){$b('bk-tabs').innerHTML=TABS.map(([k,l])=>`<button type="button" data-bt="${k}" class="${BK.tab===k?'on':''}">${l}${k==='journal'&&BK.boot&&BK.boot.needs?`<span class="bkn">${BK.boot.needs}</span>`:''}</button>`).join('')}
 $b('bk-tabs').addEventListener('click',e=>{const b=e.target.closest('[data-bt]');if(b){BK.tab=b.dataset.bt;render()}});
 async function open(){ if(!S.user)return; BK.month=BK.month||today().slice(0,7);BK.asof=BK.asof||today();BK.recM=BK.recM||today().slice(0,7);
@@ -4361,7 +4376,7 @@ async function open(){ if(!S.user)return; BK.month=BK.month||today().slice(0,7);
   try{BK.boot=await call('bk_boot');}catch(e){$b('bk-main').innerHTML='<div class="bk-empty">Could not load the books.</div>';return}
   render()}
 function render(){tabsBar();$b('bk-fx').style.display=(BK.tab==='journal'||BK.tab==='recon'||BK.tab==='accounts')?'flex':'none';BK.G=null;
-  ({journal:rJournal,cash:rCash,recon:rRecon,reports:rReports,accounts:rAccounts})[BK.tab]()}
+  ({journal:rJournal,cash:rCash,recon:rRecon,reports:rReports,close:rClose,accounts:rAccounts})[BK.tab]()}
 function loading(){$b('bk-main').innerHTML='<div class="bk-empty"><span class="spin"></span></div>'}
 
 /* ---------- Journal ---------- */
@@ -4569,6 +4584,46 @@ function rReports(){const m=BK.month;
         tsv=all.filter(c=>!same(b[c],0)).sort().map(c=>{const t=typeOf(c);const dr=drOf(c);return [c,nameOf(c),t,dr>0?dr:'',dr<0?-dr:''].join('\t')}).join('\n')}}
     $b('bk-main').innerHTML='<div class="bk-page">'+h+'</div>';
     $b('bk-px').onclick=()=>{try{navigator.clipboard.writeText(tsv).then(()=>toast('Copied — paste into Google Sheets'),()=>toast('Copy was blocked by the browser'))}catch(e){toast('Copy was blocked by the browser')}}})}
+
+/* ---------- Monthly close ---------- */
+const CL_HELP={piso:'App harvests ↔ BASHANG ↔ CASH RECEIPTS ↔ Books. Green when Books equals the sheet and every harvest row is explained (graded in Spawn HQ).',
+  sub_gcash:'GCash/bank subscriber payments in BASHANG posted to the GCash wallet in Books.',
+  sub_cash:'Cash subscriber payments BASHANG says a person received vs what CASH RECEIPTS logged as handed in. Rows: lineman / blank receiver, no OR.',
+  exp_total:'The Expenses column of CASH RECEIPTS vs what Books posted out of office cash.',
+  exp_itemized:'The Daily Expense book (per item) vs the CASH RECEIPTS total for the same day. Category reports are only as good as this.',
+  office_cash:'Each day: office cash movement in Books vs net cash on the sheet. Suspense 1900 must be zero.',
+  funds:'Bank, GCash and card balances need an opening balance before the balance sheet means anything.',
+  lag:'Where the office is in encoding — the last BASHANG row per tab vs the last app harvest.'};
+function clRows(L){const R=L.rows||[];if(!R.length)return '';
+  const cols={piso:[['date','Date'],['verdict','Verdict'],['collector','Collector'],['area','Area'],['vendo','Vendo'],['code','Code'],['app','App ₱'],['book','BASHANG ₱']],
+    sub_cash:[['date','Date'],['received_by','Received by'],['amount','₱'],['for','For month'],['area','Area'],['or','OR']],
+    exp_itemized:[['date','Date'],['sheet','CASH RECEIPTS ₱'],['itemized','Itemized ₱'],['diff','Diff ₱']],
+    office_cash:[['date','Date'],['books','Books ₱'],['sheet','Sheet ₱'],['diff','Diff ₱']],
+    funds:[['fund','Fund'],['name','Name'],['opening','Opening ₱'],['opening_date','From'],['balance','Balance ₱']],
+    lag:[['tab','BASHANG tab'],['last_book_date','Last row']]}[L.key]||Object.keys(R[0]).map(k=>[k,k]);
+  const num=k=>/₱/.test(k[1]);
+  return `<table class="bk-t"><thead><tr>${cols.map(c=>`<th class="${num(c)?'r':''}">${esc(c[1])}</th>`).join('')}</tr></thead><tbody>${R.map(r=>`<tr>${cols.map(c=>{const v=r[c[0]];return `<td class="${num(c)?'r':''}">${v==null?'':num(c)?money(+v):/^\d{4}-\d{2}-\d{2}$/.test(String(v))?esc(fdate(v)):esc(String(v))}</td>`}).join('')}</tr>`).join('')}</tbody></table>`}
+function rClose(){const m=BK.month;BK.clOpen=BK.clOpen||{};
+  $b('bk-bar').innerHTML=`<label class="bk-lbl"><span class="bk-hm">Month</span> <input type="month" id="bk-cm" value="${m}"></label><span class="bk-sp"></span><span class="bk-note" style="padding:0" id="bk-cl-as"></span><button type="button" class="bk-btn" id="bk-cr" title="Recheck every leg now">⟳ Recheck</button>`;
+  loading();$b('bk-cm').onchange=e=>{BK.month=e.target.value||today().slice(0,7);rClose()};$b('bk-cr').onclick=()=>rClose();
+  queue(async()=>{let C;try{C=await call('bk_month_close',{p_month:m+'-01'})}catch(e){$b('bk-main').innerHTML='<div class="bk-empty">Could not run the close checks.</div>';return}
+    if(BK.tab!=='close'||BK.month!==m)return;
+    const own=BK.boot.is_owner,lk=C.lock;const greens=C.legs.filter(l=>l.status==='green').length,checks=C.legs.filter(l=>l.status!=='info').length;
+    $b('bk-cl-as').textContent='as of '+fdate(C.as_of);
+    const st=lk?chip('teal','Closed · '+fdate(String(lk.locked_at).slice(0,10))+' · '+lk.locked_by)+(Math.abs(+lk.drift)>=1?chip('red','Changed since close: '+pesoS(+lk.drift)):chip('gray','No change since close')):C.all_green?chip('teal','All checks pass'):chip('gold',greens+' of '+checks+' checks pass');
+    const FIG={piso:['app','App'],sub_gcash:['bashang','BASHANG'],sub_cash:['bashang_cash','BASHANG cash'],exp_total:['receipts','Sheet'],exp_itemized:['not_itemized_amount','No breakdown'],office_cash:['suspense_1900','Suspense'],funds:['funds_without_opening','No opening']};
+    const legs=C.legs.map(L=>{const f=L.figures||{};const main=FIG[L.key];const figs=Object.entries(f).filter(([k])=>!/last_|days_off|funds_without/.test(k)).slice(0,4).map(([k,v])=>`<span><b>${esc(k.replace(/_/g,' '))}</b>${typeof v==='number'||/^-?\d+(\.\d+)?$/.test(String(v))?money(+v):esc(String(v))}</span>`).join('');
+      const open=!!BK.clOpen[L.key];const n=(L.rows||[]).length;
+      return `<div class="bk-leg"><button type="button" data-leg="${L.key}" aria-expanded="${open}"><span class="dot ${L.status}"></span><span class="ttl">${esc(L.title)}${n?` <span class="bkc ${L.status==='green'?'gray':L.status==='info'?'gray':L.status}">${n} row${n>1?'s':''}</span>`:''}<small>${esc(L.note||CL_HELP[L.key]||'')}</small></span><span class="figs">${figs}</span></button><div class="body">${open?(clRows(L)||`<div class="bk-note">${esc(CL_HELP[L.key]||'')}</div>`):''}</div></div>`}).join('');
+    $b('bk-main').innerHTML=`<div class="bk-page"><div class="bk-close">
+      <div class="bk-kpi"><div class="l">Income</div><div class="v">${pesoC(C.income)}</div></div>
+      <div class="bk-kpi"><div class="l">Expenses</div><div class="v">${pesoC(C.expenses)}</div></div>
+      <div class="bk-kpi"><div class="l">Net income · ${esc(mLabel(m))}</div><div class="v">${pesoC(C.net)}</div></div>
+      <div class="bk-kpi"><div class="l">Status</div><div class="v" style="font-size:14px;line-height:1.5">${st}<div style="margin-top:6px">${own?(lk?`<button type="button" class="bk-btn sm" id="bk-cl-open">Reopen ${MONL[+m.slice(5)-1]}</button>`:`<button type="button" class="bk-btn ${C.all_green?'pri':''}" id="bk-cl-lock" ${C.all_green?'':'disabled'} title="${C.all_green?'Record this month as closed':'Every check must be green first'}">Close ${MONL[+m.slice(5)-1]}</button>`):'<span class="bk-note" style="padding:0">Only the owner can close a month.</span>'}</div></div></div></div>
+      ${legs}<div class="bk-note">A month is closed only when every check is green. The close records the figures; if a source changes afterwards, the status shows it.</div></div>`;
+    document.querySelectorAll('[data-leg]').forEach(b=>b.onclick=()=>{const k=b.dataset.leg;BK.clOpen[k]=!BK.clOpen[k];const L=C.legs.find(x=>x.key===k);const body=b.nextElementSibling;body.innerHTML=BK.clOpen[k]?(clRows(L)||`<div class="bk-note">${esc(CL_HELP[k]||'')}</div>`):'';b.setAttribute('aria-expanded',String(!!BK.clOpen[k]))});
+    const lb=$b('bk-cl-lock');if(lb)lb.onclick=async()=>{lb.disabled=true;try{await call('bk_month_lock',{p_month:m+'-01',p_lock:true});toast(mLabel(m)+' closed')}catch(e){toast('Could not close: '+(e.message||e))}rClose()};
+    const ob=$b('bk-cl-open');if(ob)ob.onclick=async()=>{ob.disabled=true;try{await call('bk_month_lock',{p_month:m+'-01',p_lock:false});toast(mLabel(m)+' reopened')}catch(e){toast('Could not reopen: '+(e.message||e))}rClose()}})}
 
 /* ---------- Accounts ---------- */
 function rAccounts(){const own=BK.boot.is_owner;
